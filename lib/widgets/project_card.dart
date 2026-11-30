@@ -7,6 +7,7 @@ import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/services/auth_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/screens/education_list_screen.dart';
 
 // Widget kartu tombol aksi
 class ItemCard extends StatelessWidget {
@@ -48,6 +49,13 @@ class ItemCard extends StatelessWidget {
               context,
               MaterialPageRoute(
                 builder: (context) => const ProjectListScreen(),
+              ),
+            );
+          } else if (item.name == "Lihat Education") {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const EducationListScreen(),
               ),
             );
           } else if (item.name == "Login") {

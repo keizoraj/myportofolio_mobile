@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:myportofolio_mobile/models/education.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class EducationFormPage extends StatefulWidget {
   const EducationFormPage({super.key});
@@ -11,30 +15,27 @@ class EducationFormPage extends StatefulWidget {
 class _EducationFormPageState extends State<EducationFormPage> {
   final _formKey = GlobalKey<FormState>();
 
-  // Controller untuk setiap input
-  final TextEditingController _institutionController = TextEditingController();
-  final TextEditingController _degreeController = TextEditingController();
-  final TextEditingController _majorController = TextEditingController();
-  final TextEditingController _startDateController = TextEditingController();
-  final TextEditingController _endDateController = TextEditingController();
+  final _institutionController = TextEditingController();
+  final _degreeController = TextEditingController();
+  final _majorController = TextEditingController();
+  final _startDateController = TextEditingController();
+  final _endDateController = TextEditingController();
 
   DateTime? _startDate;
   DateTime? _endDate;
+  bool _isOngoing = false;
+  bool _isSubmitting = false;
 
-  // Mengubah DateTime menjadi format dd/mm/yyyy
   String _formatDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
-    final year = date.year.toString();
-
-    return '$day/$month/$year';
+    return '$day/$month/${date.year}';
   }
 
-  // Menampilkan date picker
   Future<void> _selectDate({required bool isStartDate}) async {
     FocusScope.of(context).unfocus();
 
-    final DateTime? selectedDate = await showDatePicker(
+    final selectedDate = await showDatePicker(
       context: context,
       initialDate: isStartDate
           ? (_startDate ?? DateTime.now())
@@ -44,61 +45,69 @@ class _EducationFormPageState extends State<EducationFormPage> {
       helpText: isStartDate ? 'Select Start Date' : 'Select End Date',
     );
 
-    if (selectedDate != null) {
-      setState(() {
-        if (isStartDate) {
-          _startDate = selectedDate;
-          _startDateController.text = _formatDate(selectedDate);
+    if (selectedDate == null || !mounted) return;
 
-          // Hapus tanggal selesai jika lebih awal dari tanggal mulai
-          if (_endDate != null && _endDate!.isBefore(_startDate!)) {
-            _endDate = null;
-            _endDateController.clear();
-          }
-        } else {
-          _endDate = selectedDate;
-          _endDateController.text = _formatDate(selectedDate);
+    setState(() {
+      if (isStartDate) {
+        _startDate = selectedDate;
+        _startDateController.text = _formatDate(selectedDate);
+
+        if (_endDate != null && _endDate!.isBefore(selectedDate)) {
+          _endDate = null;
+          _endDateController.clear();
         }
-      });
-    }
+      } else {
+        _endDate = selectedDate;
+        _endDateController.text = _formatDate(selectedDate);
+      }
+    });
   }
 
-  // Menampilkan dialog ringkasan data
-  void _saveEducation() {
-    if (_formKey.currentState!.validate()) {
-      showDialog(
-        context: context,
-        builder: (BuildContext dialogContext) {
-          return AlertDialog(
-            title: const Text('Education successfully added!'),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Institution: ${_institutionController.text.trim()}'),
-                  const SizedBox(height: 8),
-                  Text('Degree: ${_degreeController.text.trim()}'),
-                  const SizedBox(height: 8),
-                  Text('Major: ${_majorController.text.trim()}'),
-                  const SizedBox(height: 8),
-                  Text('Start Date: ${_startDateController.text}'),
-                  const SizedBox(height: 8),
-                  Text('End Date: ${_endDateController.text}'),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          );
-        },
+  Future<void> _saveEducation() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+
+    final token = context.read<AuthState>().token;
+    if (token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Silakan login terlebih dahulu.')),
       );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      final education = Education(
+        institution: _institutionController.text.trim(),
+        degree: _degreeController.text.trim(),
+        description: _majorController.text.trim(),
+        startedAt: _startDate!.toIso8601String(),
+        endedAt: _isOngoing ? null : _endDate?.toIso8601String(),
+      );
+
+      await context.read<ApiClient>().createEducation(education, token: token);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Education berhasil ditambahkan.')),
+      );
+      Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan Education: ${error.message}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $error')));
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -120,9 +129,7 @@ class _EducationFormPageState extends State<EducationFormPage> {
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
       ),
-
       drawer: const LeftDrawer(),
-
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -130,19 +137,18 @@ class _EducationFormPageState extends State<EducationFormPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // === Institution ===
               Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(8),
                 child: TextFormField(
                   controller: _institutionController,
                   decoration: InputDecoration(
                     hintText: 'Contoh: Universitas Indonesia',
                     labelText: 'Institution Name',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                   ),
-                  validator: (String? value) {
+                  validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Institution name cannot be empty!';
                     }
@@ -150,20 +156,18 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   },
                 ),
               ),
-
-              // === Degree ===
               Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(8),
                 child: TextFormField(
                   controller: _degreeController,
                   decoration: InputDecoration(
                     hintText: 'Contoh: Bachelor Degree',
                     labelText: 'Degree',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                   ),
-                  validator: (String? value) {
+                  validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Degree cannot be empty!';
                     }
@@ -171,20 +175,18 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   },
                 ),
               ),
-
-              // === Major ===
               Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(8),
                 child: TextFormField(
                   controller: _majorController,
                   decoration: InputDecoration(
                     hintText: 'Contoh: Information Systems',
-                    labelText: 'Major',
+                    labelText: 'Major / Description',
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                   ),
-                  validator: (String? value) {
+                  validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Major cannot be empty!';
                     }
@@ -192,10 +194,8 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   },
                 ),
               ),
-
-              // === Start Date ===
               Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.all(8),
                 child: TextFormField(
                   controller: _startDateController,
                   readOnly: true,
@@ -204,13 +204,11 @@ class _EducationFormPageState extends State<EducationFormPage> {
                     labelText: 'Start Date',
                     suffixIcon: const Icon(Icons.calendar_today),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                   ),
-                  onTap: () {
-                    _selectDate(isStartDate: true);
-                  },
-                  validator: (String? value) {
+                  onTap: () => _selectDate(isStartDate: true),
+                  validator: (_) {
                     if (_startDate == null) {
                       return 'Start date must be selected!';
                     }
@@ -218,50 +216,70 @@ class _EducationFormPageState extends State<EducationFormPage> {
                   },
                 ),
               ),
-
-              // === End Date ===
               Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  controller: _endDateController,
-                  readOnly: true,
-                  decoration: InputDecoration(
-                    hintText: 'Select end date',
-                    labelText: 'End Date',
-                    suffixIcon: const Icon(Icons.calendar_today),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
-                    ),
-                  ),
-                  onTap: () {
-                    _selectDate(isStartDate: false);
-                  },
-                  validator: (String? value) {
-                    if (_endDate == null) {
-                      return 'End date must be selected!';
-                    }
-
-                    if (_startDate != null && _endDate!.isBefore(_startDate!)) {
-                      return 'End date cannot be before start date!';
-                    }
-
-                    return null;
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Currently studying'),
+                  value: _isOngoing,
+                  onChanged: (value) {
+                    setState(() {
+                      _isOngoing = value ?? false;
+                      if (_isOngoing) {
+                        _endDate = null;
+                        _endDateController.clear();
+                      }
+                    });
                   },
                 ),
               ),
-
-              // === Tombol Simpan ===
+              if (!_isOngoing)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: TextFormField(
+                    controller: _endDateController,
+                    readOnly: true,
+                    decoration: InputDecoration(
+                      hintText: 'Select end date',
+                      labelText: 'End Date',
+                      suffixIcon: const Icon(Icons.calendar_today),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    onTap: () => _selectDate(isStartDate: false),
+                    validator: (_) {
+                      if (_endDate == null) {
+                        return 'End date must be selected or mark as ongoing!';
+                      }
+                      if (_startDate != null &&
+                          _endDate!.isBefore(_startDate!)) {
+                        return 'End date cannot be before start date!';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Padding(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.all(8),
                   child: ElevatedButton(
                     style: ButtonStyle(
                       backgroundColor: WidgetStateProperty.all(Colors.indigo),
                       foregroundColor: WidgetStateProperty.all(Colors.white),
                     ),
-                    onPressed: _saveEducation,
-                    child: const Text('Save'),
+                    onPressed: _isSubmitting ? null : _saveEducation,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Save'),
                   ),
                 ),
               ),

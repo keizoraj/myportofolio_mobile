@@ -26,6 +26,7 @@ class MyHomePage extends StatelessWidget {
       ),
       ItemHomepage("Tambah Proyek", Icons.add_circle, Colors.green),
       ItemHomepage("Add Education", Icons.school, Colors.deepPurple),
+      ItemHomepage("Lihat Education", Icons.school, Colors.teal),
     ];
 
     return Scaffold(

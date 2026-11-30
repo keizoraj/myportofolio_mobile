@@ -113,16 +113,13 @@ class _EducationFormPageState extends State<EducationFormPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal menyimpan Education: ${error.message}'),
-        ),
+        SnackBar(content: Text('Gagal menyimpan Education: ${error.message}')),
       );
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Terjadi kesalahan: $error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $error')));
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);

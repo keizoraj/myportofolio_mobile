@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/models/education.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:provider/provider.dart';
+import 'package:myportofolio_mobile/screens/education_detail_screen.dart';
 
 class EducationListScreen extends StatefulWidget {
   const EducationListScreen({super.key});
@@ -102,6 +103,15 @@ class _EducationListScreenState extends State<EducationListScreen> {
                       '$period',
                     ),
                     isThreeLine: true,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              EducationDetailScreen(education: education),
+                        ),
+                      );
+                    },
                   ),
                 );
               },

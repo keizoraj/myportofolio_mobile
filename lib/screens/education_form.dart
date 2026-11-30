@@ -4,6 +4,7 @@ import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
+import 'package:myportofolio_mobile/services/auth_guard.dart';
 
 class EducationFormPage extends StatefulWidget {
   const EducationFormPage({super.key});
@@ -94,16 +95,34 @@ class _EducationFormPageState extends State<EducationFormPage> {
       );
       Navigator.pop(context, true);
     } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        context.read<AuthState>().clearSession();
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sesi login berakhir. Silakan login kembali.'),
+          ),
+        );
+
+        await ensureLoggedIn(context);
+        return;
+      }
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan Education: ${error.message}')),
+        SnackBar(
+          content: Text('Gagal menyimpan Education: ${error.message}'),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Terjadi kesalahan: $error')),
+      );
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
